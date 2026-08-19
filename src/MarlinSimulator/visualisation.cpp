@@ -458,7 +458,7 @@ void Visualisation::ui_viewport_callback(UiWindow* window) {
         follow_offset = camera.position - glm::vec3(ex.position);
     }
     if (ImGui::GetIO().MouseWheel != 0 && viewport.hovered) {
-      camera.position += camera.speed * camera.direction * delta * ImGui::GetIO().MouseWheel;
+      camera.position += camera.direction * 10.0f * ImGui::GetIO().MouseWheel;
     }
   }
 
