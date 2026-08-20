@@ -5,6 +5,7 @@
 #include "user_interface.h"
 #include "application.h"
 #include "logger.h"
+#include "hardware/SDCard.h"
 
 #include "../HAL.h"
 #include <src/MarlinCore.h>
@@ -16,6 +17,7 @@
 Application::Application() {
 
   window.init({.title = "Marlin Simulator"});
+  SDCard::register_imgui_settings();
   user_interface.init("imgui.ini");
 
   auto log_window = user_interface.addElement<LoggerWindow>("Log");
@@ -27,17 +29,36 @@ Application::Application() {
 
   user_interface.m_main_menu = [this](){
     if (ImGui::BeginMainMenuBar()) {
-      if (ImGui::BeginMenu("File")) {
-        // if (ImGui::MenuItem("Preferences")) {
-        //   user_interface.ui_elements["Preferences"]->enable();
-        // }
-        if (ImGui::MenuItem("Quit")) {
-          Kernel::quit_requested = true;
-          active = false;
-        }
-        ImGui::EndMenu();
+      ImDrawList* const main_menu_draw_list = ImGui::GetWindowDrawList();
+      const ImU32 main_menu_border_color = IM_COL32(109, 207, 246, 255);
+
+      auto draw_main_menu_border = [&]() {
+        const ImVec2 min = ImGui::GetItemRectMin();
+        const ImVec2 max = ImGui::GetItemRectMax();
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        const bool hovered = mouse.x >= min.x && mouse.x < max.x && mouse.y >= min.y && mouse.y < max.y;
+        if (!hovered)
+          main_menu_draw_list->AddRect(min, max, main_menu_border_color, 0.0f, 0, 1.0f);
+      };
+
+      auto begin_main_menu = [&](const char* label) {
+        const bool open = ImGui::BeginMenu(label);
+        draw_main_menu_border();
+        return open;
+      };
+
+      auto main_menu_item = [&](const char* label) {
+        const bool clicked = ImGui::MenuItem(label);
+        draw_main_menu_border();
+        return clicked;
+      };
+
+      if (main_menu_item("Exit")) {
+        Kernel::quit_requested = true;
+        active = false;
       }
-      if (ImGui::BeginMenu("View")) {
+      ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10.0f);
+      if (begin_main_menu("View")) {
         if (ImGui::BeginMenu("Panel")) {
           for (auto& panel : user_interface.ui_elements) {
             if (panel.second->listed_on_main_menu) {
@@ -57,6 +78,9 @@ Application::Application() {
         }
         ImGui::EndMenu();
       }
+      ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10.0f);
+      if (main_menu_item("Collapse Components List"))
+        VirtualPrinter::collapse_components_list();
       ImGui::EndMainMenuBar();
     }
   };
@@ -69,7 +93,8 @@ Application::Application() {
 
   user_interface.addElement<UiWindow>("Debug", [this](UiWindow* window){ this->sim.ui_info_callback(window); });
 
-  user_interface.addElement<UiWindow>("Components", [this](UiWindow* window){ this->sim.testPrinter.ui_widgets(); });
+  auto components_window = user_interface.addElement<UiWindow>("Components", [this](UiWindow* window){ this->sim.testPrinter.ui_widgets(); });
+  components_window->flags |= ImGuiWindowFlags_AlwaysVerticalScrollbar;
   user_interface.addElement<Viewport>("Viewport", [this](UiWindow* window){ this->sim.vis.ui_viewport_callback(window); }, [this](UiWindow* window){ this->sim.vis.ui_viewport_menu_callback(window); });
 
   user_interface.addElement<UiWindow>("Simulation", [this](UiWindow* window){
@@ -104,8 +129,7 @@ Application::Application() {
     if (ImGui::Button("Realtime")) { ui_realtime_scale = 1.0f; paused = false; }
     ImGui::SameLine();
     if (ImGui::Button("Max")) { ui_realtime_scale = 100.0f; paused = false; }
-    ImGui::SameLine();
-    if (ImGui::Button("Break")) Kernel::execution_break();
+    if (ImGui::Button("Debugger Break")) Kernel::execution_break();
     Kernel::TimeControl::realtime_scale.store(ui_realtime_scale);
   });
 

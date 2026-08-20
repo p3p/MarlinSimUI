@@ -31,6 +31,8 @@ public:
   void interrupt(GpioEvent& ev);
   void ui_init() override;
   void ui_widget() override;
+  void ui_overlay() override;
+  void draw_display(ImVec2 size);
 
   static constexpr uint32_t width = 128, height = 64;
   bool render_integer_scaling = false, render_popout = false;

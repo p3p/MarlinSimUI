@@ -37,6 +37,8 @@ public:
   void interrupt(GpioEvent& ev);
   void ui_init();
   void ui_widget();
+  void ui_overlay() override;
+  void draw_display(ImVec2 size);
 
   struct {
     void update_address_counter(int8_t direction = 0) {

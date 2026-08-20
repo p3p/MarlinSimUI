@@ -40,6 +40,18 @@ std::shared_ptr<VirtualPrinter::Component> VirtualPrinter::root;
 void VirtualPrinter::Component::ui_widgets() {
   ui_widget();
   for(auto const& it : children) {
+    const bool default_open = it->name.find(" Display") != std::string::npos || it->name == "SD Card";
+
+    if (it->ui_collapse_requested) {
+      ImGui::SetNextItemOpen(false, ImGuiCond_Always);
+      it->ui_collapse_requested = false;
+      it->ui_initial_open_applied = true;
+    }
+    else if (default_open && !it->ui_initial_open_applied) {
+      ImGui::SetNextItemOpen(true, ImGuiCond_Always);
+      it->ui_initial_open_applied = true;
+    }
+
     if (ImGui::CollapsingHeader(it->name.c_str())) {
       ImGui::Indent(6.0f);
       ImGui::PushID(it->name.c_str());
@@ -48,6 +60,18 @@ void VirtualPrinter::Component::ui_widgets() {
       ImGui::Unindent(6.0f);
     }
   }
+}
+
+void VirtualPrinter::Component::ui_overlays() {
+  ui_overlay();
+  for (auto const& it : children)
+    it->ui_overlays();
+}
+
+void VirtualPrinter::Component::request_ui_collapse() {
+  ui_collapse_requested = true;
+  for (auto const& it : children)
+    it->request_ui_collapse();
 }
 
 std::map<uint64_t, uint64_t> servo_pin_lookup { {0, SERVO0_PIN}, {1, SERVO1_PIN}, {2, SERVO2_PIN}, {3, SERVO3_PIN}};
@@ -318,12 +342,25 @@ void VirtualPrinter::build() {
       root->add_component<Buzzer>("Buzzer", BEEPER_PIN, false);
     #endif
   #endif
-
+  auto ui_priority = [](const auto& component) {
+    if (component->name.find(" Display") != std::string::npos) return 0;
+    if (component->name == "SD Card") return 1;
+    return 2;
+  };
+  std::stable_sort(root->children.begin(), root->children.end(),
+    [&](const auto& a, const auto& b) { return ui_priority(a) < ui_priority(b); });
   for(auto const& component : components) component->ui_init();
 
   kinematics->kinematic_update();
 }
 
 void VirtualPrinter::ui_widgets() {
-  if (root) root->ui_widgets();
+  if (root) {
+    root->ui_widgets();
+    root->ui_overlays();
+  }
+}
+
+void VirtualPrinter::collapse_components_list() {
+  if (root) root->request_ui_collapse();
 }
