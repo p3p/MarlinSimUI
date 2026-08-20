@@ -6,6 +6,7 @@
 
 #include <gl.h>
 #include "../renderer/renderer.h"
+#include "../renderer/imgui_sharp_bilinear.h"
 
 #include "../imgui_custom.h"
 
@@ -128,61 +129,60 @@ void ST7796Device::onByteReceived(uint8_t _byte) {
 void ST7796Device::ui_init() {
   renderer::gl_assert_call(glGenTextures, 1, &texture_id);
   renderer::gl_assert_call(glBindTexture, GL_TEXTURE_2D, texture_id);
-  renderer::gl_assert_call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-  renderer::gl_assert_call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
   renderer::gl_assert_call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   renderer::gl_assert_call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   renderer::gl_assert_call(glBindTexture, GL_TEXTURE_2D, 0);
+  renderer::imgui_sharp_bilinear::init(texture_id, render_integer_scaling);
+}
+
+void ST7796Device::draw_display(ImVec2 size) {
+  static uint8_t up_held = 0, down_held = 0;
+
+  size = imgui_custom::scale_proportionally(size, width, height, render_integer_scaling);
+
+  renderer::imgui_sharp_bilinear::image(texture_id, size, render_integer_scaling);
+  if (ImGui::IsWindowFocused()) {
+    key_pressed[KeyName::KILL_BUTTON]    = ImGui::IsKeyDown(ImGuiKey_K);
+    key_pressed[KeyName::ENCODER_BUTTON] = ImGui::IsKeyDown(ImGuiKey_Space) || ImGui::IsKeyDown(ImGuiKey_Enter) || ImGui::IsKeyDown(ImGuiKey_RightArrow);
+    key_pressed[KeyName::BACK_BUTTON]    = ImGui::IsKeyDown(ImGuiKey_LeftArrow);
+
+    // Turn keypresses (and repeat) into encoder clicks
+    if (up_held) { up_held--; encoder_position--; }
+    else if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) up_held = 4;
+    if (down_held) { down_held--; encoder_position++; }
+    else if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) down_held = 4;
+
+    if (render_popout && ImGui::IsItemHovered()) {
+      encoder_position += ImGui::GetIO().MouseWheel > 0 ? 1 : ImGui::GetIO().MouseWheel < 0 ? -1 : 0;
+    }
+  }
+  touch->ui_callback();
+}
+
+void ST7796Device::ui_overlay() {
+  imgui_custom::display_popout(
+    "ST7796DeviceRender",
+    render_popout,
+    width,
+    height,
+    1,
+    [this](ImVec2 size){ draw_display(size); },
+    ImGuiWindowFlags_NoDocking
+  );
 }
 
 void ST7796Device::ui_widget() {
-  bool popout_begin = false;
-  static uint8_t up_held = 0, down_held = 0;
   auto size = ImGui::GetContentRegionAvail();
   size.y = ((size.x / (width / (float)height)) * !render_popout) + 60;
 
-  if (ImGui::BeginChild("ST7796Device", size)) {
+  if (ImGui::BeginChild("ST7796Device", size, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollWithMouse)) {
     ImGui::GetCurrentWindow()->ScrollMax.y = 1.0f; // disable window scroll
-    ImGui::Checkbox("Integer Scaling", &render_integer_scaling);
+    if (ImGui::Checkbox("Integer Scaling", &render_integer_scaling))
+      renderer::imgui_sharp_bilinear::set_texture_filter(texture_id, render_integer_scaling);
     ImGui::Checkbox("Popout", &render_popout);
 
-    if (render_popout) {
-      const imgui_custom::constraint_t constraint { width + imgui_custom::hfeat, height + imgui_custom::vfeat, (width) / (float)(height) };
-
-      // Init the window size to contain the 1x scaled screen, margin, and window features
-      ImGui::SetNextWindowSize(ImVec2(constraint.minw, constraint.minh), ImGuiCond_Once);
-      ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, FLT_MAX), imgui_custom::CustomConstraints::AspectRatio, (void*)&constraint);
-
-      popout_begin = ImGui::Begin("ST7796DeviceRender", &render_popout);
-      if (!popout_begin) {
-        ImGui::End();
-        return;
-      }
-      size = ImGui::GetContentRegionAvail();
-    }
-
-    // Apply the smallest scale that fits the window. Maintain proportions.
-    size = imgui_custom::scale_proportionally(size, width, height, render_integer_scaling);
-
-    ImGui::Image((ImTextureID)(intptr_t)texture_id, size, ImVec2(0,0), ImVec2(1,1));
-    if (ImGui::IsWindowFocused()) {
-      key_pressed[KeyName::KILL_BUTTON]    = ImGui::IsKeyDown(ImGuiKey_K);
-      key_pressed[KeyName::ENCODER_BUTTON] = ImGui::IsKeyDown(ImGuiKey_Space) || ImGui::IsKeyDown(ImGuiKey_Enter) || ImGui::IsKeyDown(ImGuiKey_RightArrow);
-      key_pressed[KeyName::BACK_BUTTON]    = ImGui::IsKeyDown(ImGuiKey_LeftArrow);
-
-      // Turn keypresses (and repeat) into encoder clicks
-      if (up_held) { up_held--; encoder_position--; }
-      else if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) up_held = 4;
-      if (down_held) { down_held--; encoder_position++; }
-      else if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) down_held = 4;
-
-      if (ImGui::IsItemHovered()) {
-        encoder_position += ImGui::GetIO().MouseWheel > 0 ? 1 : ImGui::GetIO().MouseWheel < 0 ? -1 : 0;
-      }
-    }
-    touch->ui_callback();
-
-    if (popout_begin) ImGui::End();
+    if (!render_popout)
+      draw_display(ImGui::GetContentRegionAvail());
   }
   ImGui::EndChild();
 }

@@ -38,6 +38,8 @@ public:
 
   void ui_init();
   void ui_widget();
+  void ui_overlay() override;
+  void draw_display(ImVec2 size);
 
   void onByteReceived(uint8_t _byte) override;
   void onEndTransaction() override;

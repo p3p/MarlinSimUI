@@ -21,7 +21,10 @@ public:
     virtual void update() {};
     virtual void ui_init() {};
     virtual void ui_widget() {};
+    virtual void ui_overlay() {};
     virtual void ui_widgets();
+    void ui_overlays();
+    void request_ui_collapse();
 
     template<typename T, class... Args>
     auto add_component(std::string name, Args&&... args) {
@@ -43,6 +46,9 @@ public:
 
     std::shared_ptr<Component> parent;
     std::vector<std::shared_ptr<Component>> children;
+
+    bool ui_initial_open_applied = false;
+    bool ui_collapse_requested = false;
   };
 
   static void update() {
@@ -50,6 +56,7 @@ public:
   }
 
   static void ui_widgets();
+  static void collapse_components_list();
 
   static void build();
   static void update_kinematics();

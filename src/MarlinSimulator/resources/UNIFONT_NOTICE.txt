@@ -1,0 +1,13 @@
+GNU Unifont 17.0.05
+
+This project embeds font data generated from:
+  unifont-17.0.05.otf
+
+Upstream:
+  https://unifoundry.com/unifont/
+
+The embedded font data is distributed under the
+SIL Open Font License, Version 1.1.
+
+See:
+  UNIFONT_OFL-1.1.txt
